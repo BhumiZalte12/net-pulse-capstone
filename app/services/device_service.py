@@ -6,8 +6,15 @@ from app.events import (
     EventBus,
     create_offline_alert,
 )
-from app.models import DeviceCreate, DeviceResponse, DeviceStatus, StatusUpdate
-from app.repositories.device_repository import InMemoryDeviceRepository
+from app.models import (
+    DeviceCreate,
+    DeviceResponse,
+    DeviceStatus,
+    DeviceSummaryResponse,
+    DeviceType,
+    StatusUpdate,
+)
+from app.repositories.contracts import DeviceRepository
 
 
 class DeviceAlreadyExistsError(Exception):
@@ -19,7 +26,7 @@ class DeviceNotFoundError(Exception):
 
 
 class DeviceService:
-    def __init__(self, repository: InMemoryDeviceRepository) -> None:
+    def __init__(self, repository: DeviceRepository) -> None:
         self.repository = repository
         self.event_bus = EventBus()
 
@@ -43,11 +50,30 @@ class DeviceService:
     def list(self) -> list[DeviceResponse]:
         return self.repository.list_devices()
 
-    def get(self, device_id: UUID) -> DeviceResponse:
+    def get_device_summary(self) -> DeviceSummaryResponse:
+        devices = self.repository.list_devices()
+        status_counts: dict[DeviceStatus, int] = {"online": 0, "offline": 0}
+        device_types: set[DeviceType] = set()
+
+        for device in devices:
+            status_counts[device.status] += 1
+            device_types.add(device.device_type)
+
+        return DeviceSummaryResponse(
+            total_devices=len(devices),
+            online_count=status_counts["online"],
+            offline_count=status_counts["offline"],
+            device_types=sorted(device_types),
+        )
+
+    def get_device(self, device_id: UUID) -> DeviceResponse:
         device = self.repository.get_device(device_id)
         if device is None:
             raise DeviceNotFoundError(f"Device {device_id} not found")
         return device
+
+    def get(self, device_id: UUID) -> DeviceResponse:
+        return self.get_device(device_id)
 
     def update_status(
         self, device_id: UUID, status: DeviceStatus | StatusUpdate

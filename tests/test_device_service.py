@@ -1,9 +1,11 @@
+import asyncio
 from uuid import uuid4
 
 import pytest
 
 from app.models import DeviceCreate, DeviceResponse
 from app.repositories.device_repository import InMemoryDeviceRepository
+from app.services.probe import simulate_device_probe
 from app.services.device_service import (
     DeviceAlreadyExistsError,
     DeviceNotFoundError,
@@ -69,6 +71,55 @@ def test_update_status_raises_for_missing_device(
         service.update_status(uuid4(), "offline")
 
 
+def test_empty_device_summary(
+    service_and_repository: tuple[InMemoryDeviceRepository, DeviceService],
+) -> None:
+    _, service = service_and_repository
+
+    summary = service.get_device_summary()
+
+    assert summary.total_devices == 0
+    assert summary.online_count == 0
+    assert summary.offline_count == 0
+    assert summary.device_types == []
+
+
+def test_populated_device_summary_counts_statuses_and_sorts_unique_types(
+    service_and_repository: tuple[InMemoryDeviceRepository, DeviceService],
+) -> None:
+    _, service = service_and_repository
+    service.register(
+        DeviceCreate(
+            name="Router One",
+            device_type="router",
+            ip_address="192.168.1.1",
+        )
+    )
+    service.register(
+        DeviceCreate(
+            name="Offline Server",
+            device_type="server",
+            ip_address="192.168.1.2",
+            status="offline",
+        )
+    )
+    service.register(
+        DeviceCreate(
+            name="Router Two",
+            device_type="router",
+            ip_address="192.168.1.3",
+            status="offline",
+        )
+    )
+
+    summary = service.get_device_summary()
+
+    assert summary.total_devices == 3
+    assert summary.online_count == 1
+    assert summary.offline_count == 2
+    assert summary.device_types == ["router", "server"]
+
+
 def test_initial_offline_registration_does_not_create_alert(
     service_and_repository: tuple[InMemoryDeviceRepository, DeviceService],
 ) -> None:
@@ -84,6 +135,29 @@ def test_initial_offline_registration_does_not_create_alert(
     )
 
     assert device.status == "offline"
+    assert repository.list_alerts() == []
+
+
+def test_simulate_device_probe_is_deterministic_without_device_side_effects(
+    service_and_repository: tuple[InMemoryDeviceRepository, DeviceService],
+) -> None:
+    repository, service = service_and_repository
+    device = service.register(
+        DeviceCreate(
+            name="Probe Target",
+            device_type="server",
+            ip_address="192.168.1.30",
+        )
+    )
+
+    result = asyncio.run(simulate_device_probe(str(device.device_id)))
+
+    assert result == {
+        "device_id": str(device.device_id),
+        "reachable": True,
+        "simulated": True,
+    }
+    assert service.get_device(device.device_id).status == "online"
     assert repository.list_alerts() == []
 
 

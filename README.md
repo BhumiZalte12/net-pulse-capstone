@@ -1,6 +1,6 @@
  is showing failed to load page# Device API
 
-A small FastAPI modular monolith with route, service, repository, and event responsibilities. Device data is held in memory and resets when the process restarts.
+A small FastAPI modular monolith with route, service, repository, and event responsibilities. Device records and alerts are in memory only; restarting the server clears them.
 
 ## Start
 
