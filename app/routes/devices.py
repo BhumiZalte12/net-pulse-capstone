@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
+import structlog
 
 from app.dependencies import get_device_service
 from app.models import (
@@ -13,6 +14,7 @@ from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 router = APIRouter(prefix="/devices", tags=["devices"])
+logger = structlog.get_logger(__name__)
 
 
 @router.post(
@@ -25,6 +27,7 @@ def create_device(
     payload: DeviceCreate,
     service: DeviceService = Depends(get_device_service, scope="function"),
 ) -> DeviceResponse:
+    logger.info("device_registration_requested")
     return service.register(payload)
 
 
