@@ -1,19 +1,44 @@
 from fastapi.testclient import TestClient
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
 
-from app.events import DeviceCreated
+from app.db import database
+from app.db.database import Base
+from app.events import DeviceCreated, EventBus
 from app.main import create_app
-from app.services.device_service import DeviceAlreadyExistsError
+from app.services.device_service import DeviceAlreadyExistsError, DeviceService
 
 
 @pytest.fixture
-def client() -> TestClient:
-    return TestClient(create_app())
+def client(tmp_path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    test_engine = create_engine(
+        f"sqlite:///{tmp_path / 'api-test.db'}",
+        connect_args={"check_same_thread": False},
+    )
+    Base.metadata.create_all(bind=test_engine)
+    test_session_factory = sessionmaker(
+        bind=test_engine,
+        autoflush=False,
+        autocommit=False,
+        expire_on_commit=False,
+    )
+
+    monkeypatch.setattr(database, "SessionLocal", test_session_factory)
+
+    app = create_app(database_engine=test_engine)
+    with TestClient(app) as test_client:
+        yield test_client
+    test_engine.dispose()
 
 
-def test_device_lifecycle_and_events(client: TestClient) -> None:
+def test_device_lifecycle_and_events(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     published_events: list[object] = []
-    client.app.state.device_service.event_bus.subscribe(published_events.append)
+    monkeypatch.setattr(
+        EventBus, "publish", lambda _event_bus, event: published_events.append(event)
+    )
 
     created = client.post(
         "/devices",
@@ -99,6 +124,31 @@ def test_probe_returns_404_for_missing_device(client: TestClient) -> None:
     assert response.status_code == 404
 
 
+def test_repeated_offline_updates_persist_only_one_alert(
+    client: TestClient,
+) -> None:
+    created = client.post(
+        "/devices",
+        json={
+            "name": "Alert Router",
+            "device_type": "router",
+            "ip_address": "192.168.1.40",
+        },
+    )
+    device_id = created.json()["device_id"]
+
+    for _ in range(2):
+        updated = client.patch(
+            f"/devices/{device_id}/status", json={"status": "offline"}
+        )
+        assert updated.status_code == 200
+        assert updated.json()["status"] == "offline"
+
+    alerts = client.get("/alerts").json()
+    assert len(alerts) == 1
+    assert alerts[0]["device_id"] == device_id
+
+
 def test_missing_device_returns_404(client: TestClient) -> None:
     response = client.get("/devices/00000000-0000-0000-0000-000000000001")
 
@@ -109,10 +159,10 @@ def test_missing_device_returns_404(client: TestClient) -> None:
 def test_duplicate_device_error_returns_409(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def raise_duplicate(payload: object) -> None:
+    def raise_duplicate(_service: DeviceService, payload: object) -> None:
         raise DeviceAlreadyExistsError("Device already exists")
 
-    monkeypatch.setattr(client.app.state.device_service, "register", raise_duplicate)
+    monkeypatch.setattr(DeviceService, "register", raise_duplicate)
     response = client.post(
         "/devices",
         json={
