@@ -2,9 +2,11 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from re import fullmatch
 import time
+from typing import Optional
 from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 import structlog
 
@@ -19,7 +21,7 @@ from app.services.device_service import DeviceAlreadyExistsError, DeviceNotFound
 logger = structlog.get_logger(__name__)
 
 
-def _safe_device_id(request: Request, error: Exception) -> str | None:
+def _safe_device_id(request: Request, error: Exception) -> Optional[str]:
     device_id = getattr(error, "device_id", None)
     if device_id is None:
         device_id = request.path_params.get("device_id")
@@ -40,6 +42,14 @@ def create_app(database_engine: Engine = engine) -> FastAPI:
         yield
 
     app = FastAPI(title="Device API", version="1.0.0", lifespan=app_lifespan)
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):

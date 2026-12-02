@@ -1,3 +1,4 @@
+from typing import Optional, Union
 from uuid import UUID, uuid4
 
 import structlog
@@ -22,13 +23,13 @@ logger = structlog.get_logger(__name__)
 
 
 class DeviceAlreadyExistsError(Exception):
-    def __init__(self, message: str = "", *, device_id: UUID | None = None) -> None:
+    def __init__(self, message: str = "", *, device_id: Optional[UUID] = None) -> None:
         super().__init__(message)
         self.device_id = device_id
 
 
 class DeviceNotFoundError(Exception):
-    def __init__(self, message: str = "", *, device_id: UUID | None = None) -> None:
+    def __init__(self, message: str = "", *, device_id: Optional[UUID] = None) -> None:
         super().__init__(message)
         self.device_id = device_id
 
@@ -44,7 +45,7 @@ class DeviceService:
             f"Device {device_id} not found", device_id=device_id
         )
 
-    def register(self, device: DeviceCreate | DeviceResponse) -> DeviceResponse:
+    def register(self, device: Union[DeviceCreate, DeviceResponse]) -> DeviceResponse:
         if isinstance(device, DeviceResponse):
             registered_device = device
         else:
@@ -92,7 +93,7 @@ class DeviceService:
         return self.get_device(device_id)
 
     def update_status(
-        self, device_id: UUID, status: DeviceStatus | StatusUpdate
+        self, device_id: UUID, status: Union[DeviceStatus, StatusUpdate]
     ) -> DeviceResponse:
         current_device = self.repository.get_device(device_id)
         if current_device is None:

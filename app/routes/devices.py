@@ -1,13 +1,16 @@
+from typing import Dict, Optional, Union
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status, HTTPException
 import structlog
 
 from app.dependencies import get_device_service
 from app.models import (
     DeviceCreate,
     DeviceResponse,
+    DeviceStatus,
     DeviceSummaryResponse,
+    DeviceType,
     StatusUpdate,
 )
 from app.services.device_service import DeviceService
@@ -15,6 +18,8 @@ from app.services.probe import simulate_device_probe
 
 router = APIRouter(prefix="/devices", tags=["devices"])
 logger = structlog.get_logger(__name__)
+
+DEFAULT_PAGE_SIZE = 10
 
 
 @router.post(
@@ -33,9 +38,41 @@ def create_device(
 
 @router.get("", response_model=list[DeviceResponse])
 def list_devices(
+    status_param: Optional[DeviceStatus] = Query(None, alias="status"),
+    device_type: Optional[DeviceType] = Query(None),
+    search: Optional[str] = Query(None),
+    limit: Optional[int] = Query(None),
+    offset: int = Query(0),
     service: DeviceService = Depends(get_device_service, scope="function"),
 ) -> list[DeviceResponse]:
-    return service.list()
+    if limit is not None and (limit <= 0 or limit > 100):
+        raise HTTPException(status_code=422, detail="Invalid limit: must be between 1 and 100")
+    
+    if offset < 0:
+        raise HTTPException(status_code=422, detail="Invalid offset: must be >= 0")
+    
+    devices = service.list()
+    
+    if status_param:
+        devices = [d for d in devices if d.status == status_param]
+    
+    if device_type:
+        devices = [d for d in devices if d.device_type == device_type]
+    
+    if search:
+        search_lower = search.lower()
+        devices = [d for d in devices if search_lower in d.name.lower()]
+    
+    devices = sorted(devices, key=lambda d: str(d.device_id))
+    
+    if limit is None:
+        if offset > 0:
+            limit = DEFAULT_PAGE_SIZE
+        else:
+            return devices[offset:]
+    
+    end = offset + limit
+    return devices[offset:end]
 
 
 @router.get("/summary", response_model=DeviceSummaryResponse)
@@ -49,7 +86,7 @@ def get_device_summary(
 async def probe_device(
     device_id: UUID,
     service: DeviceService = Depends(get_device_service, scope="function"),
-) -> dict[str, str | bool]:
+) -> Dict[str, Union[str, bool]]:
     service.get_device(device_id)
     return await simulate_device_probe(str(device_id))
 
@@ -77,5 +114,3 @@ def update_device_status(
     service: DeviceService = Depends(get_device_service, scope="function"),
 ) -> DeviceResponse:
     return service.update_status(device_id, payload)
-
-
