@@ -49,6 +49,10 @@ python -m examples.seed_hands_on_7_alerts --cleanup
 
 The cleanup command deletes only rows with the `[DEMO-H7]` marker; it leaves device rows and historical alerts untouched. The seed requires existing `Runtime Trace Router`, `Chennai-Edge-Router`, and `Sensor` devices.
 
+## Consolidated Screenshots
+
+The renamed H6, H7, and H8 screenshots are grouped in [`NetPulse-Screenshots/index.html`](NetPulse-Screenshots/index.html). The evidence gallery is maintained in this single folder; the source archive does not include local databases or dependencies.
+
 ## Request IDs and Logs
 
 Each HTTP response includes `X-Request-ID`. A caller may provide a 1-64 character value containing only letters, numbers, underscores, or hyphens; otherwise NetPulse generates a UUID hex value. `request_id` correlates events from one HTTP request. `device_id` identifies a persisted device and may appear in multiple requests.
