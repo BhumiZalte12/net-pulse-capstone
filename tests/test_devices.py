@@ -295,6 +295,32 @@ def test_device_summary_returns_counts_and_sorted_unique_types(
     }
 
 
+def test_device_list_search_and_filters_can_be_combined(client: TestClient) -> None:
+    client.post(
+        "/devices",
+        json={"name": "Chennai Edge Router", "device_type": "router", "ip_address": "192.168.80.10"},
+    )
+    client.post(
+        "/devices",
+        json={"name": "Chennai Core Router", "device_type": "router", "ip_address": "192.168.80.11", "status": "offline"},
+    )
+    client.post(
+        "/devices",
+        json={"name": "Chennai Server", "device_type": "server", "ip_address": "192.168.80.12"},
+    )
+
+    response = client.get(
+        "/devices?search=CHENNAI&status=offline&device_type=router"
+    )
+
+    assert response.status_code == 200
+    assert [device["name"] for device in response.json()] == ["Chennai Core Router"]
+    ip_search = client.get("/devices?search=192.168.80.10")
+    assert [device["name"] for device in ip_search.json()] == ["Chennai Edge Router"]
+    assert client.get("/devices?search=NoSuchDevice").json() == []
+    assert client.get("/devices?status=unknown").status_code == 422
+
+
 def test_probe_is_simulated_and_does_not_change_device_or_alerts(
     client: TestClient,
 ) -> None:
@@ -402,6 +428,24 @@ def test_duplicate_device_error_returns_409(
     assert warning_events[0]["error_type"] == "DeviceAlreadyExistsError"
     assert warning_events[0]["device_id"] == str(duplicate_id)
     assert warning_events[0]["request_id"] == "lab-trace-409"
+
+
+def test_duplicate_ip_registration_returns_409(client: TestClient) -> None:
+    payload = {
+        "name": "Unique Router",
+        "device_type": "router",
+        "ip_address": "192.168.1.90",
+    }
+
+    created = client.post("/devices", json=payload)
+    duplicate = client.post("/devices", json=payload)
+
+    assert created.status_code == 201
+    assert duplicate.status_code == 409
+    assert duplicate.json() == {
+        "detail": "A device with IP address 192.168.1.90 already exists"
+    }
+    assert len(client.get("/devices").json()) == 1
 
 
 def test_invalid_device_payload_returns_422(client: TestClient) -> None:

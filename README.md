@@ -13,6 +13,42 @@ python -m uvicorn app.main:app --reload
 
 API documentation is available at `http://127.0.0.1:8000/docs`.
 
+## React Dashboard
+
+Keep the FastAPI server running in one terminal. In another terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open the Vite URL printed in the terminal (normally `http://127.0.0.1:5173`). Vite proxies `/api` requests to FastAPI on port 8000, so no separate CORS configuration is needed. Run `npm run build` in `frontend/` to verify the production bundle.
+
+Device registration accepts `name`, `device_type` (`router`, `switch`, or `server`), and an IPv4 `ip_address`; `status` is optional and defaults to `online`. The API generates `device_id`. The inventory endpoint supports combined filters, for example:
+
+```text
+GET /devices?search=Chennai&status=online&device_type=router
+```
+
+Search matches device name or IP address, case-insensitively.
+Registering an IP address that is already in use returns HTTP 409.
+
+## Advanced SQLite Analytics
+
+`GET /analytics/devices` reports device totals, per-type online/offline counts, alert totals, alert counts per device, repeat-alert devices, and each device's latest alert. The query layer uses an outer join so devices without alerts remain visible, an inner join with `GROUP BY`/`HAVING` for repeat offenders, and a `ROW_NUMBER()` subquery ordered by timestamp and alert ID for latest events.
+
+The alert analytics use `ix_alerts_device_timestamp_latest` on `(device_id, timestamp DESC, id DESC)`. `EXPLAIN QUERY PLAN` showed the prior left join building an automatic index and the latest-alert query sorting in a temporary B-tree; with the covering index, joins use the permanent index and the latest-alert scan uses its ordering. Startup creates the index in place and does not recreate or clear either table.
+
+Before adding demonstration alerts, back up `netpulse.db`. The Hands-on 7 seed command is repeatable and inserts only missing `[DEMO-H7]` messages:
+
+```bash
+python -m examples.seed_hands_on_7_alerts
+python -m examples.seed_hands_on_7_alerts --cleanup
+```
+
+The cleanup command deletes only rows with the `[DEMO-H7]` marker; it leaves device rows and historical alerts untouched. The seed requires existing `Runtime Trace Router`, `Chennai-Edge-Router`, and `Sensor` devices.
+
 ## Request IDs and Logs
 
 Each HTTP response includes `X-Request-ID`. A caller may provide a 1-64 character value containing only letters, numbers, underscores, or hyphens; otherwise NetPulse generates a UUID hex value. `request_id` correlates events from one HTTP request. `device_id` identifies a persisted device and may appear in multiple requests.

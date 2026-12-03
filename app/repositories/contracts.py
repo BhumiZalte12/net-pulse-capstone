@@ -1,7 +1,16 @@
 from typing import Protocol
 from uuid import UUID
 
-from app.models import AlertResponse, DeviceResponse, DeviceStatus
+from app.models import (
+    AlertResponse,
+    DeviceAnalyticsResponse,
+    DeviceResponse,
+    DeviceStatus,
+)
+
+
+class AnalyticsRepository(Protocol):
+    def get_device_analytics(self) -> DeviceAnalyticsResponse: ...
 
 
 class DeviceRepository(Protocol):

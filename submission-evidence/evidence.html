@@ -18,6 +18,7 @@ p { margin: 7px 0; font-size: 13px; line-height: 1.55; }
 pre { margin: 10px 0 0; padding: 13px; background: #10232f; color: #e5f1f5; border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; line-height: 1.5; }
 strong { color: #126b60; }
 small { color: #51616d; }
+.evidence-image { display: block; width: 100%; height: auto; margin-top: 12px; border: 1px solid #c9d4db; }
 </style>
 </head>
 <body>
@@ -69,6 +70,26 @@ Focused test: 1 passed</pre>
 <h2>7. Final Git commit</h2>
 <pre>9d85b9f Harden NetPulse request tracing and test isolation
 7 files changed, 458 insertions(+), 31 deletions(-)</pre>
+</section>
+<section id="capstone-6">
+<h2>8. Hands-on 6: React device management</h2>
+<p><strong>Registration schema:</strong> POST /devices accepts name, device_type (router, switch, server), ip_address, and optional status (defaults to online). The API generates device_id. The successful registration returned HTTP 201 and persisted Chennai-Edge-Router (192.168.80.10) in SQLite. Re-registering an occupied IP returns HTTP 409 with a useful message.</p>
+<p><strong>Final inventory:</strong> 10 devices, 6 online, 4 offline. Combined search, offline status, and router type returned only three matching routers; a no-match search returned an empty list, and Clear Filters restored all 10 rows.</p>
+<p><strong>Verification:</strong> 34 backend tests passed with one existing Starlette/httpx deprecation warning. The React production build completed successfully with TypeScript and Vite.</p>
+<p>Final desktop dashboard: <a href="08-final-dashboard.png">08-final-dashboard.png</a></p>
+<a href="08-final-dashboard.png"><img class="evidence-image" src="08-final-dashboard.png" alt="NetPulse dashboard with ten devices and summary counts of six online and four offline"></a>
+<p>Additional captures: <a href="09-mobile-dashboard.png">mobile dashboard</a>, <a href="10-filtered-devices.png">combined offline router filter</a>, <a href="11-add-device-form.png">Add Device form</a>.</p>
+</section>
+<section id="capstone-7">
+<h2>9. Hands-on 7: advanced SQLite analytics</h2>
+<p><strong>Schema:</strong> SQLAlchemy models use <code>devices(device_id, name, device_type, ip_address, status)</code> and <code>alerts(id, device_id, message, timestamp)</code>. There is no declared foreign key or ORM relationship, so the repository uses explicit SQL joins. Device and historical alert rows were preserved.</p>
+<p><strong>SQL:</strong> grouped conditional counts provide type/status distribution; an AND/OR predicate selects valid device categories; LEFT OUTER JOIN preserves zero-alert devices; INNER JOIN plus GROUP BY/HAVING finds repeated alerts; a ROW_NUMBER subquery ordered by timestamp and alert ID selects each device's latest event.</p>
+<p><strong>Plan/index:</strong> before the index, SQLite built an automatic covering index for the left join and a temporary ordering B-tree for latest events. The covering <code>ix_alerts_device_timestamp_latest</code> index now supports joins and the latest-alert order without that temporary sort. SQLite integrity check: <strong>ok</strong>.</p>
+<p><strong>Backup:</strong> <code>/home/bzalte615/Desktop/netpulse-before-h7-demo-20261203.db</code>, created through SQLite's online backup API before demo-alert writes; it contains the original 10 devices and 3 alerts.</p>
+<p><strong>Demo seed:</strong> alert IDs 4, 5, 6, 7 were inserted with the <code>[DEMO-H7]</code> marker. A second seed run inserted 0 rows and returned the same IDs. The repeated-alert device is Runtime Trace Router (3 total historical/demo alerts); demo-only records: 4. To remove only the demo rows, run <code>python -m examples.seed_hands_on_7_alerts --cleanup</code>.</p>
+<p><strong>Live result:</strong> 10 devices, 6 online, 4 offline, 7 alerts total, 1 repeated-alert device. Swagger returned HTTP 200 with X-Request-ID preserved.</p>
+<p>Captures: <a href="14-swagger-analytics.png">Swagger analytics response</a>, <a href="12-h7-analytics-dashboard.png">seeded dashboard</a>, <a href="13-h7-mobile-dashboard.png">mobile analytics dashboard</a>, <a href="15-h7-pytest-result.png">backend validation</a>.</p>
+<p>Validation report source: <a href="15-h7-pytest-result.html">15-h7-pytest-result.html</a>.</p>
 </section>
 </main>
 </body>

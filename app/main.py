@@ -6,12 +6,15 @@ from uuid import UUID, uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
+from sqlalchemy import inspect
 import structlog
 
 from app.db.database import Base, Engine, engine
 from app.logging_config import configure_logging
 import app.db.models
+from app.db.models import AlertRow
 from app.routes.alerts import router as alerts_router
+from app.routes.analytics import router as analytics_router
 from app.routes.devices import router as devices_router
 from app.routes.health import router as health_router
 from app.services.device_service import DeviceAlreadyExistsError, DeviceNotFoundError
@@ -37,6 +40,14 @@ def create_app(database_engine: Engine = engine) -> FastAPI:
     async def app_lifespan(_: FastAPI) -> AsyncIterator[None]:
         configure_logging()
         Base.metadata.create_all(bind=database_engine)
+        with database_engine.begin() as connection:
+            existing_indexes = {
+                index["name"] for index in inspect(connection).get_indexes("alerts")
+            }
+            if "ix_alerts_device_timestamp" in existing_indexes:
+                connection.exec_driver_sql("DROP INDEX ix_alerts_device_timestamp")
+            for index in AlertRow.__table__.indexes:
+                index.create(bind=connection, checkfirst=True)
         yield
 
     app = FastAPI(title="Device API", version="1.0.0", lifespan=app_lifespan)
@@ -119,6 +130,7 @@ def create_app(database_engine: Engine = engine) -> FastAPI:
         )
 
     app.include_router(devices_router)
+    app.include_router(analytics_router)
     app.include_router(alerts_router)
     app.include_router(health_router)
     return app

@@ -52,6 +52,20 @@ class DeviceService:
                 device_id=uuid4(), **device.model_dump()
             )
 
+        existing_ip_device = next(
+            (
+                existing
+                for existing in self.repository.list_devices()
+                if existing.ip_address == registered_device.ip_address
+            ),
+            None,
+        )
+        if existing_ip_device is not None:
+            raise DeviceAlreadyExistsError(
+                f"A device with IP address {registered_device.ip_address} already exists",
+                device_id=existing_ip_device.device_id,
+            )
+
         if self.repository.get_device(registered_device.device_id) is not None:
             raise DeviceAlreadyExistsError(
                 f"Device {registered_device.device_id} already exists",
@@ -63,8 +77,24 @@ class DeviceService:
         logger.info("device_registered", device_id=str(registered_device.device_id))
         return registered_device
 
-    def list(self) -> list[DeviceResponse]:
-        return self.repository.list_devices()
+    def list(
+        self,
+        search: str | None = None,
+        status: DeviceStatus | None = None,
+        device_type: DeviceType | None = None,
+    ) -> list[DeviceResponse]:
+        devices = sorted(
+            self.repository.list_devices(), key=lambda device: str(device.device_id)
+        )
+        search_term = search.strip().casefold() if search else ""
+        return [
+            device
+            for device in devices
+            if (not search_term or search_term in device.name.casefold()
+                or search_term in device.ip_address.casefold())
+            and (status is None or device.status == status)
+            and (device_type is None or device.device_type == device_type)
+        ]
 
     def get_device_summary(self) -> DeviceSummaryResponse:
         devices = self.repository.list_devices()
