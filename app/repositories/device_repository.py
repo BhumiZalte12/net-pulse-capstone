@@ -1,3 +1,4 @@
+from typing import Optional
 from uuid import UUID
 
 from app.models import AlertResponse, DeviceResponse, DeviceStatus
@@ -15,13 +16,13 @@ class InMemoryDeviceRepository:
     def list_devices(self) -> list[DeviceResponse]:
         return [device.model_copy(deep=True) for device in self._devices.values()]
 
-    def get_device(self, device_id: UUID) -> DeviceResponse | None:
+    def get_device(self, device_id: UUID) -> Optional[DeviceResponse]:
         device = self._devices.get(device_id)
         return device.model_copy(deep=True) if device is not None else None
 
     def update_status(
         self, device_id: UUID, status: DeviceStatus
-    ) -> DeviceResponse | None:
+    ) -> Optional[DeviceResponse]:
         device = self._devices.get(device_id)
         if device is None:
             return None
@@ -37,13 +38,13 @@ class InMemoryDeviceRepository:
         self._alerts.append(stored_alert)
         return stored_alert.model_copy(deep=True)
 
-    def list_alerts(self, device_id: UUID | None = None) -> list[AlertResponse]:
+    def list_alerts(self, device_id: Optional[UUID] = None) -> list[AlertResponse]:
         alerts = (
             alert for alert in self._alerts
             if device_id is None or alert.device_id == device_id
         )
         return [alert.model_copy(deep=True) for alert in alerts]
 
-    def delete_device(self, device_id: UUID) -> DeviceResponse | None:
+    def delete_device(self, device_id: UUID) -> Optional[DeviceResponse]:
         device = self._devices.pop(device_id, None)
         return device.model_copy(deep=True) if device is not None else None

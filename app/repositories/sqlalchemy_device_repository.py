@@ -1,4 +1,5 @@
 from datetime import timezone
+from typing import Optional
 from uuid import UUID
 
 from sqlalchemy import select
@@ -48,7 +49,7 @@ class SQLAlchemyDeviceRepository:
         rows = self.session.scalars(select(DeviceRow)).all()
         return [self._to_device(row) for row in rows]
 
-    def get_device(self, device_id: UUID) -> DeviceResponse | None:
+    def get_device(self, device_id: UUID) -> Optional[DeviceResponse]:
         row = self.session.scalar(
             select(DeviceRow).where(DeviceRow.device_id == device_id)
         )
@@ -56,7 +57,7 @@ class SQLAlchemyDeviceRepository:
 
     def update_status(
         self, device_id: UUID, status: DeviceStatus
-    ) -> DeviceResponse | None:
+    ) -> Optional[DeviceResponse]:
         row = self.session.scalar(
             select(DeviceRow).where(DeviceRow.device_id == device_id)
         )
@@ -75,14 +76,14 @@ class SQLAlchemyDeviceRepository:
         self.session.add(row)
         return self._to_alert(row)
 
-    def list_alerts(self, device_id: UUID | None = None) -> list[AlertResponse]:
+    def list_alerts(self, device_id: Optional[UUID] = None) -> list[AlertResponse]:
         statement = select(AlertRow).order_by(AlertRow.id)
         if device_id is not None:
             statement = statement.where(AlertRow.device_id == device_id)
         rows = self.session.scalars(statement).all()
         return [self._to_alert(row) for row in rows]
 
-    def delete_device(self, device_id: UUID) -> DeviceResponse | None:
+    def delete_device(self, device_id: UUID) -> Optional[DeviceResponse]:
         row = self.session.scalar(
             select(DeviceRow).where(DeviceRow.device_id == device_id)
         )
